@@ -87,6 +87,18 @@ class Settings(BaseSettings):
     LLM_DEFAULT_TEMPERATURE: float = Field(default=0.7, ge=0.0, le=2.0)
     LLM_DEFAULT_MAX_TOKENS: int = Field(default=1000, ge=1, le=32768)
 
+    @field_validator("DATABASE_URL", mode="before")
+    @classmethod
+    def _normalize_database_url(cls, value: str) -> str:
+        if isinstance(value, str):
+            url = value.strip()
+            if url.startswith("postgres://"):
+                return url.replace("postgres://", "postgresql+asyncpg://", 1)
+            if url.startswith("postgresql://"):
+                return url.replace("postgresql://", "postgresql+asyncpg://", 1)
+            return url
+        return value
+
     @field_validator(
         "GEMINI_API_KEY",
         "OPENROUTER_API_KEY",
