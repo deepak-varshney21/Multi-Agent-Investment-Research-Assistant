@@ -1,0 +1,24 @@
+# Node & frontend build artifacts
+node_modules/
+dist/
+dist-ssr/
+
+# Python virtual environments & caches
+backend/.venv/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Secrets & local DBs
+.env
+.env.local
+.env.*.local
+backend/.env
+*.db
+*.sqlite*
+
+# Git & Docs
+.git/
+.gitignore
+*.log
