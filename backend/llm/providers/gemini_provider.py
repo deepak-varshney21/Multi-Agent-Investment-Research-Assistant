@@ -75,11 +75,19 @@ class GeminiProvider(BaseLLMProvider):
                     detail="Gemini API endpoint reachable and credentials verified.",
                 )
             if resp.status_code in (400, 401, 403):
+                safe_reason = ""
+                try:
+                    err_obj = (resp.json() or {}).get("error") or {}
+                    raw_msg = str(err_obj.get("message") or "").strip()
+                    if raw_msg and self.spec.api_key not in raw_msg:
+                        safe_reason = f" ({raw_msg[:140]})"
+                except Exception:
+                    safe_reason = ""
                 return ProviderHealthResult(
                     configured=True,
                     verified=False,
                     status="invalid_credentials",
-                    detail=f"Gemini API returned HTTP {resp.status_code} during verification.",
+                    detail=f"Gemini API returned HTTP {resp.status_code} during verification{safe_reason}.",
                 )
             if resp.status_code == 429:
                 return ProviderHealthResult(

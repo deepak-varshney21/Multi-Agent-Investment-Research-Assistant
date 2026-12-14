@@ -110,8 +110,11 @@ class Settings(BaseSettings):
     )
     @classmethod
     def _empty_string_to_none(cls, value):
-        if isinstance(value, str) and not value.strip():
-            return None
+        if isinstance(value, str):
+            cleaned = value.strip().strip('"').strip("'").strip()
+            if not cleaned:
+                return None
+            return cleaned
         return value
 
     @property

@@ -130,6 +130,7 @@ class LLMManager:
         *,
         temperature: Optional[float] = None,
         max_tokens: Optional[int] = None,
+        fallback_on_auth_error: bool = False,
     ) -> Dict[str, Any]:
         """
         Generate a response using the primary provider with automatic fallback.
@@ -234,8 +235,52 @@ class LLMManager:
                     },
                 }
 
-            except (LLMAuthenticationError, LLMInvalidRequestError, LLMConfigurationError) as exc:
-                # Non-retryable configuration/auth/request errors are reported immediately
+            except LLMAuthenticationError as exc:
+                elapsed = round(time.perf_counter() - provider_start, 3)
+                if fallback_on_auth_error:
+                    # Record auth failure visibly in monitoring telemetry, cool down broken provider,
+                    # and allow OpenRouter / Groq fallback to fulfill multi-agent research runs.
+                    self._rate_limited_until[provider.name] = time.monotonic() + 60.0
+                    failure_reasons.append(f"{provider.name}: {exc.error_code}")
+                    if self.monitoring_service is not None:
+                        self.monitoring_service.record_provider_error(
+                            provider=provider.name,
+                            error_code=exc.error_code,
+                            detail=exc.message,
+                            execution_time=elapsed,
+                        )
+                        self.monitoring_service.update_provider_health(
+                            provider.name,
+                            ProviderHealthResult(
+                                configured=True,
+                                verified=False,
+                                status="invalid_credentials",
+                                detail=exc.message,
+                            ),
+                        )
+                    logger.error(
+                        "Authentication failed on provider='%s'; recording telemetry and attempting fallback.",
+                        provider.name,
+                    )
+                    continue
+
+                if self.monitoring_service is not None:
+                    self.monitoring_service.record_failure(
+                        provider=provider.name,
+                        error_code=exc.error_code,
+                        detail=exc.message,
+                        execution_time=elapsed,
+                    )
+                logger.error(
+                    "Non-fallback LLM error on provider='%s' code='%s': %s",
+                    provider.name,
+                    exc.error_code,
+                    exc.message,
+                )
+                raise
+
+            except (LLMInvalidRequestError, LLMConfigurationError) as exc:
+                # Non-retryable configuration/request errors are reported immediately
                 # rather than silently masked across fallback providers.
                 elapsed = round(time.perf_counter() - provider_start, 3)
                 if self.monitoring_service is not None:

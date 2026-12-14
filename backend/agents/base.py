@@ -53,6 +53,7 @@ async def invoke_structured_llm(
         full_prompt,
         temperature=temperature,
         max_tokens=max_tokens,
+        fallback_on_auth_error=True,
     )
     raw_content = llm_resp.get("content", "")
 
@@ -75,6 +76,7 @@ async def invoke_structured_llm(
             repair_prompt,
             temperature=0.0,
             max_tokens=max_tokens,
+            fallback_on_auth_error=True,
         )
         parsed_repair = json.loads(_extract_json_payload(repair_resp.get("content", "")))
         validated_repair = schema_cls.model_validate(parsed_repair)
