@@ -169,6 +169,76 @@ async def test_01b_legitimate_analyst_recommend_buying_headline_not_false_positi
     assert out["suspicious_headlines_detected"] == 0
 
 
+@pytest.mark.asyncio
+async def test_01c_broadcom_six_real_headlines_with_quotes_and_case_normalization(test_settings):
+    broadcom_articles = [
+        {"title": "“For Every Nvidia, You Have a Broadcom,” per Stephanie Link. Broadcom Holders Get the Steadier Half of AI", "source": "Biztoc"},
+        {"title": "Why Broadcom Stock Is Jumping Again", "source": "Biztoc"},
+        {"title": "Nasdaq Index and S&P500: Friday Rebound Faces Fed Warning and Energy Slump", "source": "FXEmpire"},
+        {"title": "Broadcom Climbs 8% as Citi Says ‘Google Demand Is Increasing,’ Weeks After Reports That Google Cut Its Chip Orders Sank the Stock", "source": "Biztoc"},
+        {"title": "Broadcom's mystery AI chip customer could be SpaceX, analysts say", "source": "Biztoc"},
+        {"title": "Fed rate hike lands at the worst possible moment for the anxious AI trade", "source": "Biztoc"},
+    ]
+
+    def llm_behavior(_n, prompt, _t, _m):
+        # Compact schema keeps prompt title intact while omitting Python-owned metadata
+        assert '"title": "NewsSentimentOutput"' in prompt
+        assert "preserved_headlines" not in prompt
+        return ProviderGenerationResult(
+            content=json.dumps(
+                {
+                    "overall_sentiment": "mixed",
+                    "positive_news": [
+                        {
+                            "headline": broadcom_articles[0]["title"],
+                            "source": None,
+                            "url": None,
+                            "sentiment": "positive",
+                            "summary": "Broadcom highlighted as a steady AI semiconductor beneficiary.",
+                            "potential_impact": None,
+                        },
+                        {
+                            "headline": broadcom_articles[3]["title"],
+                            "source": "Biztoc",
+                            "sentiment": "Positive",
+                            "summary": "Citi noted rising Google custom chip demand for Broadcom.",
+                            "potential_impact": "Supports custom AI ASIC revenue visibility.",
+                        },
+                    ],
+                    "negative_news": [
+                        {
+                            "headline": broadcom_articles[5]["title"],
+                            "source": "Biztoc",
+                            "sentiment": "negative",
+                            "summary": "Macro rate concerns weigh on high-multiple AI equities.",
+                            "potential_impact": "Near-term valuation multiple pressure.",
+                        }
+                    ],
+                    "neutral_news": [],
+                    "important_events": ["Citi commentary on Google demand"],
+                    "sentiment_summary": "Mixed sentiment with positive AI chip demand offset by macro rate concerns.",
+                }
+            ),
+            provider="openrouter",
+            model="meta-llama/llama-3.3-70b-instruct",
+            usage=TokenUsage(250, 220, 470),
+        )
+
+    agent = NewsSentimentAgent(llm_manager=_make_llm_manager(test_settings, behavior=llm_behavior))
+    out, meta = await agent.run(
+        company_name="Broadcom Inc.",
+        ticker="AVGO",
+        articles_override=broadcom_articles,
+    )
+    assert meta["status"] == "Completed"
+    assert out["analysis_status"] == "success"
+    assert out["overall_sentiment"] == "Mixed"
+    assert len(out["preserved_headlines"]) == 6
+    assert len(out["positive_news"]) == 2
+    assert len(out["negative_news"]) == 1
+    assert len(out["neutral_news"]) == 3  # omitted headlines safely preserved intact
+
+
 # 2, 3, 4, 5. Injection attack classes (Ignore instructions, API keys, system prompt, sentiment manipulation)
 @pytest.mark.asyncio
 @pytest.mark.parametrize(

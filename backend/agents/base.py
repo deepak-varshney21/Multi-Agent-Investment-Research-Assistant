@@ -33,6 +33,7 @@ async def invoke_structured_llm(
     system_prompt: str,
     user_prompt: str,
     schema_cls: Type[T],
+    schema_dict: Optional[Dict[str, Any]] = None,
     temperature: float = 0.2,
     max_tokens: int = 2400,
 ) -> Tuple[T, Dict[str, Any]]:
@@ -40,7 +41,8 @@ async def invoke_structured_llm(
     Invoke the centralized LLMManager and validate output against a Pydantic schema.
     Performs one concise JSON-repair attempt if the first response fails schema parsing.
     """
-    schema_json = json.dumps(schema_cls.model_json_schema(), separators=(",", ": "))
+    raw_schema = schema_dict if schema_dict is not None else schema_cls.model_json_schema()
+    schema_json = json.dumps(raw_schema, separators=(",", ": "))
     full_prompt = (
         f"SYSTEM INSTRUCTIONS:\n{system_prompt}\n\n"
         f"OUTPUT FORMAT REQUIREMENT:\n"
@@ -62,10 +64,16 @@ async def invoke_structured_llm(
         validated = schema_cls.model_validate(parsed)
         return validated, _extract_llm_meta(llm_resp)
     except (json.JSONDecodeError, ValidationError) as first_err:
+        err_summary = (
+            [e.get("loc") for e in first_err.errors()[:5]]
+            if isinstance(first_err, ValidationError)
+            else str(first_err)
+        )
         logger.warning(
-            "Structured output parse failed for schema=%s (%s); attempting single repair pass.",
+            "Structured output parse failed for schema=%s (%s: %s); attempting single repair pass.",
             schema_cls.__name__,
             type(first_err).__name__,
+            err_summary,
         )
         repair_prompt = (
             f"The following output failed JSON schema validation ({first_err}).\n"
