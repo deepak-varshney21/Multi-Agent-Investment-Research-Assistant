@@ -8,6 +8,7 @@ from typing import Any, Dict, List, Optional
 import httpx
 
 from backend.core.config import Settings, get_settings
+from backend.tools.news_security import normalize_untrusted_article, sanitize_untrusted_text
 from backend.tools.search_tool import TavilySearchTool
 
 logger = logging.getLogger(__name__)
@@ -82,22 +83,25 @@ class NewsTool:
             if resp.status_code != 200:
                 return {"articles": [], "error": f"NewsAPI returned HTTP {resp.status_code}."}
 
-            data = resp.json()
+            try:
+                data = resp.json()
+            except Exception:
+                return {"articles": [], "error": "NewsAPI returned malformed JSON."}
+
+            if not isinstance(data, dict):
+                return {"articles": [], "error": "NewsAPI returned a malformed response format."}
+
+            raw_articles = data.get("articles")
+            if raw_articles is None:
+                raw_articles = []
+            elif not isinstance(raw_articles, list):
+                return {"articles": [], "error": "NewsAPI returned a malformed articles list."}
+
             articles = []
-            for art in data.get("articles") or []:
-                title = (art.get("title") or "").strip()
-                url = (art.get("url") or "").strip()
-                if not title or title == "[Removed]" or not url:
-                    continue
-                articles.append(
-                    {
-                        "headline": title,
-                        "source": (art.get("source") or {}).get("name") or "NewsAPI",
-                        "publication_date": art.get("publishedAt"),
-                        "url": url,
-                        "snippet": (art.get("description") or art.get("content") or "").strip(),
-                    }
-                )
+            for art in raw_articles:
+                normalized = normalize_untrusted_article(art)
+                if normalized is not None and normalized.get("url"):
+                    articles.append(normalized)
             return {"articles": articles, "error": None}
         except httpx.TimeoutException:
             return {"articles": [], "error": "NewsAPI request timed out."}
@@ -139,19 +143,30 @@ class NewsTool:
             if not _is_duplicate_article(art, combined):
                 combined.append(art)
 
-        for res in tavily_res.get("results") or []:
+        raw_tavily_results = tavily_res.get("results")
+        if raw_tavily_results is not None and not isinstance(raw_tavily_results, list):
+            limitations.append("Tavily returned a malformed results list.")
+            raw_tavily_results = []
+
+        for res in raw_tavily_results or []:
+            if not isinstance(res, dict):
+                continue
             pub_raw = res.get("published_date")
-            pub_dt = _parse_iso_datetime(pub_raw)
+            pub_dt = _parse_iso_datetime(pub_raw if isinstance(pub_raw, str) else None)
             if pub_dt and pub_dt < cutoff:
                 continue
-            candidate = {
-                "headline": res.get("title") or "",
-                "source": "Tavily Web News",
-                "publication_date": pub_raw or "Recent (unverified exact timestamp)",
-                "url": res.get("url") or "",
-                "snippet": res.get("content") or "",
-            }
-            if not _is_duplicate_article(candidate, combined):
+            candidate = normalize_untrusted_article(
+                {
+                    "headline": res.get("title") or "",
+                    "source": "Tavily Web News",
+                    "publication_date": sanitize_untrusted_text(pub_raw, max_len=64)
+                    if pub_raw
+                    else "Recent (unverified exact timestamp)",
+                    "url": res.get("url") or "",
+                    "snippet": res.get("content") or "",
+                }
+            )
+            if candidate is not None and not _is_duplicate_article(candidate, combined):
                 combined.append(candidate)
 
         # Sort newest verified dates first

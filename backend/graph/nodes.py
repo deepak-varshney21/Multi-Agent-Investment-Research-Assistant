@@ -12,6 +12,7 @@ from backend.agents.research_agent import ResearchAgent
 from backend.agents.risk_agent import RiskAnalystAgent
 from backend.agents.valuation_agent import ValuationAgent
 from backend.graph.state import ResearchState
+from backend.schemas.news_schema import NewsSentimentOutput
 
 logger = logging.getLogger(__name__)
 
@@ -117,20 +118,39 @@ class ResearchGraphNodes:
             company_name=state["company_name"],
             ticker=state["ticker"],
         )
+        # Validate NewsSentimentOutput schema before updating shared LangGraph state
+        validated_findings = NewsSentimentOutput.model_validate(findings).model_dump()
         errors = {"news_agent": meta["error"]} if meta.get("error") else {}
-        sources = findings.get("sources") or []
-        await self._emit(rid, "news_agent", {**meta, "output": findings})
+        sources = validated_findings.get("sources") or []
+        suspicious_cnt = int(validated_findings.get("suspicious_headlines_detected") or 0)
+        analysis_status = validated_findings.get("analysis_status", "success")
 
+        await self._emit(
+            rid,
+            "news_agent",
+            {
+                **meta,
+                "analysis_status": analysis_status,
+                "suspicious_headlines_detected": suspicious_cnt,
+                "output": validated_findings,
+            },
+        )
+
+        log_level = "error" if meta.get("error") else ("warning" if suspicious_cnt > 0 else "success")
         return {
-            "news_findings": findings,
+            "news_findings": validated_findings,
             "agent_statuses": {"news_agent": meta},
             "error_info": errors,
             "source_metadata": sources,
             "execution_logs": [
                 _log_entry(
                     "News & Sentiment Agent",
-                    "error" if meta.get("error") else "success",
-                    f"Completed in {meta['execution_time']}s (sentiment={findings.get('overall_sentiment')}).",
+                    log_level,
+                    (
+                        f"Completed in {meta['execution_time']}s "
+                        f"(sentiment={validated_findings.get('overall_sentiment')}, "
+                        f"analysis_status={analysis_status}, suspicious={suspicious_cnt})."
+                    ),
                 )
             ],
         }

@@ -71,6 +71,9 @@ class ReportGeneratorAgent:
             for lim in (payload or {}).get("limitations") or []:
                 if lim and lim not in combined:
                     combined.append(lim)
+        for warn in (news_findings or {}).get("security_warnings") or []:
+            if warn and warn not in combined:
+                combined.append(warn)
         for agent_name, err_msg in (agent_errors or {}).items():
             note = f"{agent_name} error: {err_msg}"
             if note not in combined:

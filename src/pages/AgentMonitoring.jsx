@@ -49,7 +49,12 @@ function LiveAgentCard({ agent, selected, onSelect }) {
             <p className="truncate text-[11px] text-zinc-400">{agent.role}</p>
           </div>
         </div>
-        <StatusBadge status={agent.status} />
+        <div className="flex items-center gap-1.5">
+          {agent.output?.analysis_status === 'security_warning' && (
+            <StatusBadge status="Security Warning" />
+          )}
+          <StatusBadge status={agent.status} />
+        </div>
       </div>
 
       <p className="mt-3 line-clamp-2 text-xs leading-relaxed text-zinc-400">
@@ -351,6 +356,12 @@ export default function AgentMonitoring() {
                 {selectedAgent.error && (
                   <div className="rounded-md border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-300">
                     <strong>Agent Error:</strong> {selectedAgent.error}
+                  </div>
+                )}
+
+                {selectedAgent.output?.analysis_status === 'security_warning' && (
+                  <div className="rounded-md border border-amber-500/35 bg-amber-500/10 p-3 text-xs text-amber-200">
+                    <strong>Security Warning:</strong> Suspicious content was treated as untrusted data.
                   </div>
                 )}
 

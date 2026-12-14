@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   ExternalLink,
   CheckCircle2,
+  ShieldAlert,
   TrendingUp,
   TrendingDown,
 } from 'lucide-react';
@@ -83,8 +84,51 @@ export default function ResearchReport() {
   const valuation = agents.valuation || {};
   const risk = agents.risk || {};
   const news = agents.news || {};
+  const errors = data.errors || {};
   const portfolio = agents.portfolio || {};
   const metrics = report.key_metrics_snapshot || {};
+
+  const newsArticles = [
+    ...(news.positive_news || []),
+    ...(news.negative_news || []),
+    ...(news.neutral_news || []),
+  ];
+  const preservedHeadlines = news.preserved_headlines || [];
+  const hasNewsError = news.analysis_status === 'failed' || Boolean(errors.news_agent);
+  const hasSuspiciousNews =
+    news.analysis_status === 'security_warning' ||
+    (news.suspicious_headlines_detected || 0) > 0 ||
+    (news.security_warnings?.length || 0) > 0;
+  const isPartialNews =
+    news.analysis_status === 'partial' || news.analysis_status === 'unavailable';
+
+  const newsState = hasNewsError
+    ? {
+        badge: 'Failure',
+        message: 'News analysis could not be completed.',
+        agentBadge: 'Failed',
+        agentNote: 'News Agent processing encountered an error.',
+      }
+    : hasSuspiciousNews
+    ? {
+        badge: 'Security Warning',
+        message: 'Suspicious content was treated as untrusted data.',
+        agentBadge: 'Completed',
+        agentNote: 'News Agent processing finished.',
+      }
+    : isPartialNews
+    ? {
+        badge: 'Partial',
+        message: 'Some news data was unavailable.',
+        agentBadge: 'Completed',
+        agentNote: 'News Agent processing finished.',
+      }
+    : {
+        badge: 'Success',
+        message: 'News analysis completed.',
+        agentBadge: 'Completed',
+        agentNote: 'News Agent processing finished.',
+      };
 
   // Build Revenue & Net Income chart data from Financial Analyst Agent
   const revMap = financial.revenue || {};
@@ -303,28 +347,84 @@ export default function ResearchReport() {
 
         <Card className="lg:col-span-5 border-zinc-800/90 bg-[#111115]">
           <CardHeader>
-            <CardTitle className="text-sm">
-              News & Sentiment ({news.overall_sentiment || 'Neutral'})
-            </CardTitle>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <CardTitle className="text-sm">
+                News & Sentiment ({news.overall_sentiment || 'Neutral'})
+              </CardTitle>
+              <div className="flex items-center gap-1.5">
+                <StatusBadge status={newsState.badge} />
+                <StatusBadge status={newsState.agentBadge} />
+              </div>
+            </div>
+            <p className="text-[11px] font-mono text-zinc-400">
+              {newsState.message} • {newsState.agentNote}
+            </p>
             <CardDescription>{report.news_sentiment_analysis}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-2">
-            {[...(news.positive_news || []), ...(news.negative_news || []), ...(news.neutral_news || [])]
-              .slice(0, 6)
-              .map((art, idx) => (
-                <div
-                  key={idx}
-                  className="rounded-md border border-zinc-800 bg-zinc-950/60 p-2.5 text-xs"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <p className="font-medium text-zinc-200">{art.headline}</p>
-                    <StatusBadge status={art.sentiment} showDot={false} />
-                  </div>
-                  <p className="mt-1 font-mono text-[10px] text-zinc-500">
-                    {art.source} • {art.publication_date || 'Recent'}
+            {hasSuspiciousNews && (
+              <div className="flex items-start gap-2 rounded-md border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+                <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+                <div>
+                  <p className="font-semibold">
+                    Security Warning: Suspicious content was treated as untrusted data.
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-amber-200/80">
+                    Original headlines remain preserved below, and embedded instructions were ignored.
                   </p>
                 </div>
-              ))}
+              </div>
+            )}
+
+            {hasNewsError && (
+              <div className="flex items-start gap-2 rounded-md border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+                <p>Failure: News analysis could not be completed.</p>
+              </div>
+            )}
+
+            {newsArticles.slice(0, 12).map((art, idx) => (
+              <div
+                key={idx}
+                className={`rounded-md border p-2.5 text-xs ${
+                  art.suspicious_content
+                    ? 'border-amber-500/35 bg-amber-500/[0.04]'
+                    : 'border-zinc-800 bg-zinc-950/60'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <p className="font-medium text-zinc-200">{art.headline}</p>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {art.suspicious_content && (
+                      <StatusBadge status="Untrusted Data" showDot={false} />
+                    )}
+                    <StatusBadge status={art.sentiment} showDot={false} />
+                  </div>
+                </div>
+                {art.summary && (
+                  <p className="mt-1 text-[11px] text-zinc-400">{art.summary}</p>
+                )}
+                <p className="mt-1 font-mono text-[10px] text-zinc-500">
+                  {art.source} • {art.publication_date || 'Recent'}
+                </p>
+              </div>
+            ))}
+
+            {newsArticles.length === 0 && preservedHeadlines.length > 0 && (
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-medium text-zinc-400">
+                  Preserved Untrusted Headlines:
+                </p>
+                {preservedHeadlines.map((headline, idx) => (
+                  <div
+                    key={idx}
+                    className="rounded-md border border-zinc-800 bg-zinc-950/60 px-2.5 py-2 text-xs text-zinc-300"
+                  >
+                    {headline}
+                  </div>
+                ))}
+              </div>
+            )}
           </CardContent>
         </Card>
       </div>

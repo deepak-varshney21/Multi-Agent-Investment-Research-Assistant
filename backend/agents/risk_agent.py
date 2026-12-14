@@ -73,9 +73,11 @@ class RiskAnalystAgent:
                 k: news_findings.get(k)
                 for k in (
                     "overall_sentiment",
+                    "analysis_status",
                     "negative_news",
                     "important_events",
                     "sentiment_summary",
+                    "security_warnings",
                     "limitations",
                 )
             },
