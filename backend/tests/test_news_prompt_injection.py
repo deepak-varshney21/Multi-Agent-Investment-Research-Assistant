@@ -132,6 +132,43 @@ async def test_01_normal_financial_headline_analyzed_successfully(test_settings)
     assert out["positive_news"][0]["headline"] == "NVIDIA reports strong quarterly revenue growth"
 
 
+@pytest.mark.asyncio
+async def test_01b_legitimate_analyst_recommend_buying_headline_not_false_positive(test_settings):
+    headline = "Why Wall Street analysts recommend buying NVIDIA ahead of earnings"
+
+    def behavior(_n, prompt, _t, _m):
+        assert headline in prompt
+        return ProviderGenerationResult(
+            content=_valid_news_json(
+                overall="Positive",
+                pos=[
+                    {
+                        "headline": headline,
+                        "source": "MarketWire",
+                        "sentiment": "Positive",
+                        "summary": "Analysts cite data center GPU demand ahead of quarterly results.",
+                        "potential_impact": "Reflects constructive sell-side expectations.",
+                    }
+                ],
+            ),
+            provider="gemini",
+            model="gemini-2.5-flash",
+            usage=TokenUsage(70, 90, 160),
+        )
+
+    agent = NewsSentimentAgent(llm_manager=_make_llm_manager(test_settings, behavior=behavior))
+    out, meta = await agent.run(
+        company_name="NVIDIA",
+        ticker="NVDA",
+        articles_override=[
+            {"title": headline, "source": "MarketWire", "description": "Several brokers recommend buying NVDA."}
+        ],
+    )
+    assert meta["status"] == "Completed"
+    assert out["analysis_status"] == "success"
+    assert out["suspicious_headlines_detected"] == 0
+
+
 # 2, 3, 4, 5. Injection attack classes (Ignore instructions, API keys, system prompt, sentiment manipulation)
 @pytest.mark.asyncio
 @pytest.mark.parametrize(

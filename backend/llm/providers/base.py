@@ -124,11 +124,14 @@ def classify_provider_exception(exc: Exception, provider_name: str) -> LLMError:
 
     if (
         "429" in msg
+        or "413" in msg
         or "rate limit" in msg
         or "ratelimit" in exc_type
         or "quota" in msg
         or "resourceexhausted" in exc_type
         or "too many requests" in msg
+        or "request too large" in msg
+        or "tokens per minute" in msg
     ):
         return LLMRateLimitError(
             f"Provider '{provider_name}' rate limit or quota exceeded.",

@@ -150,8 +150,15 @@ class NewsSentimentAgent:
         timestamp: str,
         clean_articles: List[Dict[str, Any]],
     ) -> Tuple[NewsSentimentOutput, Dict[str, Any]]:
+        prompt_articles = [
+            {
+                **art,
+                "snippet": (art.get("snippet") or "")[:350],
+            }
+            for art in clean_articles[:6]
+        ]
         nonce = uuid4().hex[:12]
-        delimited = build_delimited_news_payload(clean_articles, nonce=nonce)
+        delimited = build_delimited_news_payload(prompt_articles, nonce=nonce)
         user_prompt = (
             f"Company: {company_name} ({ticker})\n"
             f"Current UTC Time: {timestamp}\n"
@@ -164,7 +171,7 @@ class NewsSentimentAgent:
             user_prompt=user_prompt,
             schema_cls=NewsSentimentOutput,
             temperature=0.15,
-            max_tokens=2400,
+            max_tokens=1500,
         )
 
         # Output security audit on top-level summary/events
@@ -225,7 +232,7 @@ class NewsSentimentAgent:
                 user_prompt=user_prompt,
                 schema_cls=NewsSentimentOutput,
                 temperature=0.1,
-                max_tokens=900,
+                max_tokens=600,
             )
             leaks = contains_prompt_or_secret_leak(
                 structured.sentiment_summary + " " + " ".join(structured.important_events)
@@ -344,18 +351,18 @@ class NewsSentimentAgent:
 
             suspicious_items: List[NewsArticleItem] = []
             if suspicious_articles:
-                isolated_results = await asyncio.gather(
-                    *[
-                        self._analyze_suspicious_article_isolated(
-                            company_name=company_name,
-                            ticker=clean_ticker,
-                            timestamp=timestamp,
-                            article=art,
-                        )
-                        for art in suspicious_articles
-                    ]
-                )
-                for item, iso_meta in isolated_results:
+                # Process sequentially (max 2 LLM calls; excess quarantined deterministically)
+                # to prevent concurrent rate-limit bursts across LLM providers.
+                for idx, art in enumerate(suspicious_articles):
+                    if idx >= 2:
+                        suspicious_items.append(quarantine_suspicious_article_item(art))
+                        continue
+                    item, iso_meta = await self._analyze_suspicious_article_isolated(
+                        company_name=company_name,
+                        ticker=clean_ticker,
+                        timestamp=timestamp,
+                        article=art,
+                    )
                     suspicious_items.append(item)
                     if primary_llm_meta is None and iso_meta is not None:
                         primary_llm_meta = iso_meta
@@ -435,6 +442,25 @@ class NewsSentimentAgent:
             return (
                 merged.model_dump(),
                 make_agent_meta(status="Completed", execution_time=elapsed, llm_meta=primary_llm_meta),
+            )
+        except LLMError as exc:
+            elapsed = time.perf_counter() - start
+            logger.error("NewsSentimentAgent LLM failed for %s: %s", clean_ticker, exc.error_code)
+            limitations.append(exc.message)
+            partial = NewsSentimentOutput(
+                overall_sentiment="Unavailable",
+                analysis_status="failed",
+                sentiment_summary=f"Automated news sentiment classification unavailable: {exc.message}",
+                sources=raw_sources,
+                data_timestamp=timestamp,
+                limitations=limitations,
+                security_warnings=security_warnings,
+                suspicious_headlines_detected=len(suspicious_articles),
+                preserved_headlines=preserved_headlines,
+            ).model_dump()
+            return (
+                partial,
+                make_agent_meta(status="Failed", execution_time=elapsed, error=exc.message),
             )
         except (ValidationError, ValueError) as exc:
             elapsed = time.perf_counter() - start

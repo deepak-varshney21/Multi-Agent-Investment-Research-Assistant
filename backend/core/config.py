@@ -81,9 +81,9 @@ class Settings(BaseSettings):
     # Execution, timeout, and retry settings
     LLM_REQUEST_TIMEOUT: float = Field(default=30.0, gt=0.5, le=180.0)
     LLM_HEALTHCHECK_TIMEOUT: float = Field(default=6.0, gt=0.5, le=30.0)
-    LLM_MAX_RETRIES: int = Field(default=2, ge=0, le=5)
+    LLM_MAX_RETRIES: int = Field(default=1, ge=0, le=5)
     LLM_RETRY_MIN_WAIT: float = Field(default=0.5, ge=0.0, le=10.0)
-    LLM_RETRY_MAX_WAIT: float = Field(default=2.0, ge=0.0, le=30.0)
+    LLM_RETRY_MAX_WAIT: float = Field(default=1.5, ge=0.0, le=30.0)
     LLM_DEFAULT_TEMPERATURE: float = Field(default=0.7, ge=0.0, le=2.0)
     LLM_DEFAULT_MAX_TOKENS: int = Field(default=1000, ge=1, le=32768)
 

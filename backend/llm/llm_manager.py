@@ -66,6 +66,7 @@ class LLMManager:
             self.providers = sorted(providers, key=lambda p: p.priority)
         else:
             self.providers = self._initialize_providers(build_provider_specs(self.settings))
+        self._rate_limited_until: Dict[str, float] = {}
 
     @staticmethod
     def _initialize_providers(specs: List[ProviderSpec]) -> List[BaseLLMProvider]:
@@ -163,7 +164,17 @@ class LLMManager:
         attempted_providers: List[str] = []
         failure_reasons: List[str] = []
 
-        for idx, provider in enumerate(self.providers):
+        now_mono = time.monotonic()
+        active_non_cooled = [
+            p for p in configured_providers if self._rate_limited_until.get(p.name, 0.0) <= now_mono
+        ]
+        # Prefer non-cooled providers first, but always retain cooled providers as backup
+        cooled_configured = [
+            p for p in configured_providers if self._rate_limited_until.get(p.name, 0.0) > now_mono
+        ]
+        candidate_order = active_non_cooled + cooled_configured
+
+        for provider in self.providers:
             if not provider.is_configured:
                 reason = f"{provider.name}: not_configured"
                 failure_reasons.append(reason)
@@ -172,8 +183,8 @@ class LLMManager:
                     provider.name,
                     provider.priority,
                 )
-                continue
 
+        for provider in candidate_order:
             attempted_providers.append(provider.name)
             provider_start = time.perf_counter()
 
@@ -184,9 +195,10 @@ class LLMManager:
                     temperature=resolved_temp,
                     max_tokens=resolved_max_tokens,
                 )
+                self._rate_limited_until.pop(provider.name, None)
                 total_elapsed = round(time.perf_counter() - overall_start, 3)
                 provider_elapsed = round(time.perf_counter() - provider_start, 3)
-                fallback_used = idx > 0 or len(attempted_providers) > 1
+                fallback_used = provider.priority > 1 or len(attempted_providers) > 1 or bool(cooled_configured)
 
                 if self.monitoring_service is not None:
                     self.monitoring_service.record_success(
@@ -243,6 +255,8 @@ class LLMManager:
 
             except TRANSIENT_ERRORS as exc:
                 elapsed = round(time.perf_counter() - provider_start, 3)
+                if isinstance(exc, LLMRateLimitError):
+                    self._rate_limited_until[provider.name] = time.monotonic() + 12.0
                 failure_reasons.append(f"{provider.name}: {exc.error_code}")
                 if self.monitoring_service is not None:
                     self.monitoring_service.record_provider_error(

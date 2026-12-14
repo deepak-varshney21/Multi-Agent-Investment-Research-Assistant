@@ -128,17 +128,81 @@ class ReportGeneratorAgent:
             "currency": valuation_findings.get("currency") or financial_findings.get("currency") or "USD",
         }
 
+        compact_news_items = [
+            {
+                "headline": item.get("headline"),
+                "sentiment": item.get("sentiment"),
+                "summary": str(item.get("summary") or "")[:140],
+            }
+            for item in (
+                (news_findings.get("positive_news") or [])[:2]
+                + (news_findings.get("negative_news") or [])[:2]
+                + (news_findings.get("neutral_news") or [])[:2]
+            )
+            if isinstance(item, dict)
+        ]
+
         context = {
             "company_name": company_name,
             "ticker": clean_ticker,
             "research_type": research_type,
-            "research_findings": research_findings,
-            "financial_findings": financial_findings,
-            "news_findings": news_findings,
-            "risk_findings": risk_findings,
-            "valuation_findings": valuation_findings,
-            "portfolio_findings": portfolio_findings if portfolio_findings.get("available") else {"available": False},
-            "known_limitations": all_limitations,
+            "key_metrics_snapshot": metrics_snapshot,
+            "research_summary": {
+                "business_overview": str(research_findings.get("business_overview") or "")[:550],
+                "business_model": str(research_findings.get("business_model") or "")[:400],
+                "products": (research_findings.get("products") or [])[:6],
+                "industry": research_findings.get("industry"),
+                "competitors": (research_findings.get("competitors") or [])[:5],
+                "growth_opportunities": (research_findings.get("growth_opportunities") or [])[:4],
+                "recent_developments": (research_findings.get("recent_developments") or [])[:4],
+            },
+            "financial_summary": {
+                "data_period": financial_findings.get("data_period"),
+                "financial_health": financial_findings.get("financial_health"),
+                "key_findings": (financial_findings.get("key_findings") or [])[:5],
+            },
+            "news_summary": {
+                "overall_sentiment": news_findings.get("overall_sentiment"),
+                "analysis_status": news_findings.get("analysis_status"),
+                "sentiment_summary": str(news_findings.get("sentiment_summary") or "")[:450],
+                "important_events": (news_findings.get("important_events") or [])[:4],
+                "top_articles": compact_news_items,
+            },
+            "risk_summary": {
+                "overall_risk_level": risk_findings.get("overall_risk_level"),
+                "risk_summary": str(risk_findings.get("risk_summary") or "")[:450],
+                "top_risks": [
+                    {
+                        "risk_type": r.get("risk_type"),
+                        "severity": r.get("severity"),
+                        "confidence_status": r.get("confidence_status"),
+                        "description": str(r.get("description") or "")[:180],
+                    }
+                    for r in (risk_findings.get("risks") or [])[:5]
+                    if isinstance(r, dict)
+                ],
+            },
+            "valuation_summary": {
+                "valuation_status": valuation_findings.get("valuation_status"),
+                "current_price": valuation_findings.get("current_price"),
+                "dcf_intrinsic_value": valuation_findings.get("dcf_intrinsic_value"),
+                "implied_upside_pct": valuation_findings.get("implied_upside_pct"),
+                "bullish_scenario": str(valuation_findings.get("bullish_scenario") or "")[:350],
+                "bearish_scenario": str(valuation_findings.get("bearish_scenario") or "")[:350],
+            },
+            "portfolio_summary": (
+                {
+                    "available": True,
+                    "status_message": portfolio_findings.get("status_message"),
+                    "total_value": portfolio_findings.get("total_value"),
+                    "total_return_pct": portfolio_findings.get("total_return_pct"),
+                    "sharpe_ratio": portfolio_findings.get("sharpe_ratio"),
+                    "diversification_issues": (portfolio_findings.get("diversification_issues") or [])[:3],
+                }
+                if portfolio_findings.get("available")
+                else {"available": False}
+            ),
+            "known_limitations": all_limitations[:8],
             "partial_report": is_partial,
         }
 
@@ -149,7 +213,7 @@ class ReportGeneratorAgent:
                 user_prompt=json.dumps(context, default=str),
                 schema_cls=FinalReportOutput,
                 temperature=0.25,
-                max_tokens=3200,
+                max_tokens=1600,
             )
             structured.company_name = structured.company_name or company_name
             structured.ticker = clean_ticker

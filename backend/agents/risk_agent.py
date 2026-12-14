@@ -51,10 +51,23 @@ class RiskAnalystAgent:
         start = time.perf_counter()
         timestamp = datetime.now(timezone.utc).isoformat()
 
+        research_compact = {
+            "business_overview": str(research_findings.get("business_overview") or "")[:600],
+            "business_model": str(research_findings.get("business_model") or "")[:400],
+            "industry": research_findings.get("industry"),
+            "competitors": (research_findings.get("competitors") or [])[:5],
+            "recent_developments": (research_findings.get("recent_developments") or [])[:4],
+            "source_urls": [
+                s.get("url")
+                for s in (research_findings.get("sources") or [])[:4]
+                if isinstance(s, dict) and s.get("url")
+            ],
+        }
+
         context = {
             "company_name": company_name,
             "ticker": ticker,
-            "research_findings": research_findings,
+            "research_findings": research_compact,
             "financial_findings": {
                 k: financial_findings.get(k)
                 for k in (
@@ -63,23 +76,26 @@ class RiskAnalystAgent:
                     "profit_margin",
                     "roe",
                     "debt_to_equity",
-                    "cash_flow_analysis",
-                    "balance_sheet_summary",
-                    "key_findings",
                     "limitations",
                 )
-            },
+            }
+            | {"key_findings": (financial_findings.get("key_findings") or [])[:4]},
             "news_findings": {
-                k: news_findings.get(k)
-                for k in (
-                    "overall_sentiment",
-                    "analysis_status",
-                    "negative_news",
-                    "important_events",
-                    "sentiment_summary",
-                    "security_warnings",
-                    "limitations",
-                )
+                "overall_sentiment": news_findings.get("overall_sentiment"),
+                "analysis_status": news_findings.get("analysis_status"),
+                "sentiment_summary": str(news_findings.get("sentiment_summary") or "")[:400],
+                "negative_news": [
+                    {
+                        "headline": item.get("headline"),
+                        "summary": str(item.get("summary") or "")[:180],
+                        "url": item.get("url"),
+                    }
+                    for item in (news_findings.get("negative_news") or [])[:4]
+                    if isinstance(item, dict)
+                ],
+                "important_events": (news_findings.get("important_events") or [])[:4],
+                "security_warnings": (news_findings.get("security_warnings") or [])[:3],
+                "limitations": (news_findings.get("limitations") or [])[:3],
             },
         }
 
@@ -90,7 +106,7 @@ class RiskAnalystAgent:
                 user_prompt=json.dumps(context, default=str),
                 schema_cls=RiskAnalystOutput,
                 temperature=0.2,
-                max_tokens=2200,
+                max_tokens=1400,
             )
             structured.data_timestamp = timestamp
             elapsed = time.perf_counter() - start

@@ -40,7 +40,7 @@ async def invoke_structured_llm(
     Invoke the centralized LLMManager and validate output against a Pydantic schema.
     Performs one concise JSON-repair attempt if the first response fails schema parsing.
     """
-    schema_json = json.dumps(schema_cls.model_json_schema(), indent=2)
+    schema_json = json.dumps(schema_cls.model_json_schema(), separators=(",", ": "))
     full_prompt = (
         f"SYSTEM INSTRUCTIONS:\n{system_prompt}\n\n"
         f"OUTPUT FORMAT REQUIREMENT:\n"
@@ -69,7 +69,7 @@ async def invoke_structured_llm(
         repair_prompt = (
             f"The following output failed JSON schema validation ({first_err}).\n"
             f"Fix it and return ONLY valid JSON matching this schema:\n{schema_json}\n\n"
-            f"RAW OUTPUT:\n{raw_content[:6000]}"
+            f"RAW OUTPUT:\n{raw_content[:3000]}"
         )
         repair_resp = await llm_manager.generate(
             repair_prompt,

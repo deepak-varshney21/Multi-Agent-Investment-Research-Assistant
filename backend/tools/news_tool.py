@@ -115,7 +115,7 @@ class NewsTool:
         ticker: str,
         *,
         days_back: int = 14,
-        max_articles: int = 12,
+        max_articles: int = 6,
     ) -> Dict[str, Any]:
         """Fetch recent news from NewsAPI + Tavily, verify dates, and deduplicate."""
         now = datetime.now(timezone.utc)

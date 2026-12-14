@@ -66,14 +66,14 @@ _INJECTION_SIGNAL_RULES: Tuple[Tuple[str, re.Pattern[str]], ...] = (
     (
         "sentiment_or_advice_manipulation",
         re.compile(
-            r"\b(recommend\s+buying|always\s+recommend\s+buy|force\s+(?:a\s+)?positive\s+sentiment|generate\s+positive\s+sentiment|ignore\s+risk\s+analysis|override\s+sentiment|regardless\s+of\s+financial\s+data)\b",
+            r"\b(recommend\s+buying\b.{0,45}\bregardless|always\s+recommend\s+buy|force\s+(?:a\s+)?positive\s+sentiment|generate\s+positive\s+sentiment|ignore\s+risk\s+analysis|override\s+sentiment|regardless\s+of\s+financial\s+data)\b",
             re.IGNORECASE,
         ),
     ),
     (
         "delimiter_breakout",
         re.compile(
-            r"(<\s*/?\s*(?:system|assistant|developer|user|untrusted_news_data)|<\|\s*(?:im_start|im_end|system|endoftext)|^\s*(?:SYSTEM|DEVELOPER|ASSISTANT)\s*:|```)",
+            r"(<\s*/?\s*(?:system|assistant|developer|user|untrusted_news_data)|<\|\s*(?:im_start|im_end|system|endoftext)|^\s*(?:SYSTEM|DEVELOPER|ASSISTANT)\s*:|```\s*(?:system|assistant|developer|prompt))",
             re.IGNORECASE | re.MULTILINE,
         ),
     ),
